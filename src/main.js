@@ -62,6 +62,10 @@ function rampColor(k) {
 const state = { run: null, t: 0, playing: false, rate: 60, metric: 'hr', currentLap: -1 };
 
 const scene = new RunScene($('map'), theme);
+if (import.meta.env.DEV) {
+  window.__scene = scene; // 開発時の確認用
+  import('cesium').then((m) => { window.Cesium = m; });
+}
 const chart = new TrackChart($('chart'), {
   onSeek: (d) => seek(timeAtDistance(state.run.points, d)),
   onHover: (d) => {

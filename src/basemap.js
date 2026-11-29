@@ -8,6 +8,10 @@ import Pbf from 'pbf';
  * Cesium の ImageryProvider として使う。
  */
 
+// Cesium は地図画像を上下反転した状態で読み込む前提なので、自前で作った画像も反転して渡す。
+// 反転しないとタイルごとに上下が逆になり、道路がコースから外れた位置に描かれる。
+const finish = (canvas) => createImageBitmap(canvas, { imageOrientation: 'flipY' });
+
 const URL = 'https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/{z}/{x}/{y}.pbf';
 const DATA_MAX = 16; // ベクトルタイルがあるのはズーム 16 まで
 const DATA_MIN = 5;
@@ -62,7 +66,7 @@ export class GsiVectorBasemap {
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = this.c.land;
     ctx.fillRect(0, 0, SIZE, SIZE);
-    if (level < DATA_MIN) return canvas.transferToImageBitmap();
+    if (level < DATA_MIN) return finish(canvas);
 
     // ズーム 16 より細かいときは、ズーム 16 のタイルを拡大して一部を描く
     const z = Math.min(level, DATA_MAX);
@@ -70,7 +74,7 @@ export class GsiVectorBasemap {
     const tx = Math.floor(x / k);
     const ty = Math.floor(y / k);
     const tile = await fetchTile(z, tx, ty);
-    if (!tile) return canvas.transferToImageBitmap();
+    if (!tile) return finish(canvas);
 
     // 1px あたりの実距離（m）。線の太さを実際の幅に合わせるのに使う
     const n = 2 ** level;
@@ -168,6 +172,6 @@ export class GsiVectorBasemap {
       ctx.stroke();
     });
 
-    return canvas.transferToImageBitmap();
+    return finish(canvas);
   }
 }

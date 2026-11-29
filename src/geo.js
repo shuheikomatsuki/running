@@ -1,4 +1,4 @@
-import { CustomHeightmapTerrainProvider, WebMercatorTilingScheme, Credit } from 'cesium';
+import { CustomHeightmapTerrainProvider, GeographicTilingScheme, Credit } from 'cesium';
 
 /* ---------- ジオイド高 ----------
  * 地理院の標高タイルは「標高」（海面からの高さ）、PLATEAU の 3D Tiles と Cesium の地球は
@@ -34,15 +34,18 @@ export function geoidHeight(lat, lon) {
 }
 
 /* ---------- 地形：国土地理院 標高タイル（dem_png） ----------
- * PNG の RGB に標高が 0.01m 単位で入っている。ズーム 14 まであるので、それより細かい
- * タイルはズーム 14 のタイルを補間して作る。 */
+ * PNG の RGB に標高が 0.01m 単位で入っている（ズーム 14 まで、Web メルカトルのタイル）。
+ *
+ * Cesium の地形タイルは緯度経度の格子（GeographicTilingScheme）で作る。地形まで Web メルカトルの
+ * 格子にすると、地形に貼る地図画像の位置がタイルごとにずれ、コースが道路から外れて見えるため。
+ * そこで、地形タイルの各点の緯度経度から、地理院タイルの該当ピクセルを読んで高さを補間する。 */
 
 const DEM_MAX = 14;
-const DEM_MIN = 8; // これより広域では平らな地面で十分（読み込み数を抑える）
+const LEVEL_MIN = 7; // これより広域では平らな地面で十分（読み込み数を抑える）
 const SIZE = 65;
 const demCache = new Map();
 
-function fetchDem(x, y, z) {
+function fetchDem(z, x, y) {
   const key = `${z}/${x}/${y}`;
   if (!demCache.has(key)) {
     const url = `https://cyberjapandata.gsi.go.jp/xyz/dem_png/${key}.png`;
@@ -71,41 +74,67 @@ function fetchDem(x, y, z) {
   return demCache.get(key);
 }
 
-function tileCenterLatLon(x, y, z) {
-  const n = 2 ** z;
-  const lon = ((x + 0.5) / n) * 360 - 180;
-  const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n))) * 180) / Math.PI;
-  return { lat, lon };
-}
+const toDeg = (r) => (r * 180) / Math.PI;
 
 export function createGsiTerrain() {
+  const tilingScheme = new GeographicTilingScheme();
   return new CustomHeightmapTerrainProvider({
     width: SIZE,
     height: SIZE,
-    tilingScheme: new WebMercatorTilingScheme(),
+    tilingScheme,
     credit: new Credit('地形: 国土地理院 標高タイル'),
     callback: async (x, y, level) => {
-      const { lat, lon } = tileCenterLatLon(x, y, level);
-      const geoid = geoidHeight(lat, lon);
+      const r = tilingScheme.tileXYToRectangle(x, y, level);
+      const west = toDeg(r.west);
+      const east = toDeg(r.east);
+      const north = toDeg(r.north);
+      const south = toDeg(r.south);
+      const geoid = geoidHeight((north + south) / 2, (west + east) / 2);
       const out = new Float32Array(SIZE * SIZE);
-      if (level < DEM_MIN) return out.fill(geoid);
+      if (level < LEVEL_MIN) return out.fill(geoid);
 
-      // ズーム 14 より細かいときは祖先タイルの一部を切り出す
-      const z = Math.min(level, DEM_MAX);
-      const scale = 2 ** (level - z);
-      const px = Math.floor(x / scale);
-      const py = Math.floor(y / scale);
-      const dem = await fetchDem(px, py, z);
-      if (!dem) return out.fill(geoid);
+      // 緯度経度の格子のレベル L は、横幅がメルカトルのズーム L+1 とほぼ同じ
+      const z = Math.min(DEM_MAX, level + 1);
+      const n = 2 ** z * 256;
+      // 地理院タイルの全体ピクセル座標（ピクセルの中心が整数になるよう 0.5 ずらす）
+      const gx = (lon) => ((lon + 180) / 360) * n - 0.5;
+      const gy = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n - 0.5;
 
-      const span = 255 / scale;
-      const ox = (x - px * scale) * span;
-      const oy = (y - py * scale) * span;
+      // この地形タイルにかかる地理院タイルをまとめて読む
+      const tx0 = Math.floor(Math.max(0, gx(west)) / 256);
+      const tx1 = Math.floor((gx(east) + 1) / 256);
+      const ty0 = Math.floor(Math.max(0, gy(north)) / 256);
+      const ty1 = Math.floor((gy(south) + 1) / 256);
+      const tiles = new Map();
+      const jobs = [];
+      for (let tx = tx0; tx <= tx1; tx++) {
+        for (let ty = ty0; ty <= ty1; ty++) {
+          jobs.push(fetchDem(z, tx, ty).then((d) => tiles.set(`${tx}/${ty}`, d)));
+        }
+      }
+      await Promise.all(jobs);
+
+      const at = (px, py) => {
+        const d = tiles.get(`${Math.floor(px / 256)}/${Math.floor(py / 256)}`);
+        if (!d) return NaN;
+        return d[(py & 255) * 256 + (px & 255)];
+      };
       for (let j = 0; j < SIZE; j++) {
+        // 1 行目が北端
+        const lat = north - (j / (SIZE - 1)) * (north - south);
+        const py = gy(lat);
+        const y0 = Math.floor(py);
+        const fy = py - y0;
         for (let i = 0; i < SIZE; i++) {
-          const sx = ox + (i / (SIZE - 1)) * span;
-          const sy = oy + (j / (SIZE - 1)) * span;
-          let h = bilinear(dem, sx, sy);
+          const px = gx(west + (i / (SIZE - 1)) * (east - west));
+          const x0 = Math.floor(px);
+          const fx = px - x0;
+          let h =
+            at(x0, y0) * (1 - fx) * (1 - fy) +
+            at(x0 + 1, y0) * fx * (1 - fy) +
+            at(x0, y0 + 1) * (1 - fx) * fy +
+            at(x0 + 1, y0 + 1) * fx * fy;
+          if (!Number.isFinite(h)) h = at(Math.round(px), Math.round(py));
           if (!Number.isFinite(h)) h = 0; // 海や欠測
           out[j * SIZE + i] = h + geoid;
         }
@@ -113,18 +142,6 @@ export function createGsiTerrain() {
       return out;
     },
   });
-}
-
-function bilinear(d, x, y) {
-  const x0 = Math.min(254, Math.floor(x));
-  const y0 = Math.min(254, Math.floor(y));
-  const fx = x - x0;
-  const fy = y - y0;
-  const a = d[y0 * 256 + x0];
-  const b = d[y0 * 256 + x0 + 1];
-  const c = d[(y0 + 1) * 256 + x0];
-  const e = d[(y0 + 1) * 256 + x0 + 1];
-  return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + e * fx * fy;
 }
 
 /* ---------- 走ったエリアの市区町村と PLATEAU データ ----------
