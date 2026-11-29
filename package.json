@@ -1,0 +1,29 @@
+{
+  "name": "run-3d",
+  "version": "1.0.0",
+  "description": "FIT ファイルの走行ログを PLATEAU の 3D 都市モデル上で振り返るビューア",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "data:plateau": "node scripts/build-plateau-index.mjs",
+    "data:geoid": "node scripts/build-geoid-grid.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shuheikomatsuki/running.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shuheikomatsuki/running/issues"
+  },
+  "homepage": "https://github.com/shuheikomatsuki/running#readme",
+  "dependencies": {
+    "@garmin/fitsdk": "^21.222.0",
+    "cesium": "1.147.0"
+  },
+  "devDependencies": {
+    "vite": "8.3.8"
+  },
+  "private": true,
+  "type": "module"
+}
