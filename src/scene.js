@@ -2,6 +2,8 @@ import {
   Viewer,
   ImageryLayer,
   Cartesian3,
+  Cartesian2,
+  HorizontalOrigin,
   Color,
   Math as CMath,
   Rectangle,
@@ -135,30 +137,42 @@ export class RunScene {
     this.requestRender();
   }
 
+  /** 地図に書き込む小さな注記（点と文字）。地形図の注記のように白地に黒文字だけにする */
+  addLabel(p, text, { dot = 6 } = {}) {
+    const ink = Color.fromCssColorString(this.theme.ink);
+    return this.viewer.entities.add({
+      position: Cartesian3.fromDegrees(p.lon, p.lat),
+      point: {
+        pixelSize: dot,
+        color: ink,
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      },
+      label: {
+        text,
+        font: `12px ${this.theme.fontUi}`,
+        fillColor: ink,
+        showBackground: true,
+        backgroundColor: Color.fromCssColorString(this.theme.paper),
+        backgroundPadding: new Cartesian2(5, 2),
+        horizontalOrigin: HorizontalOrigin.LEFT,
+        pixelOffset: new Cartesian2(7, -12),
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      },
+    });
+  }
+
   setStartEnd(a, b) {
     for (const e of this.startEnd) this.viewer.entities.remove(e);
-    const mk = (p, text) =>
-      this.viewer.entities.add({
-        position: Cartesian3.fromDegrees(p.lon, p.lat),
-        point: {
-          pixelSize: 7,
-          color: Color.fromCssColorString(this.theme.ink),
-          heightReference: HeightReference.CLAMP_TO_GROUND,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-        label: {
-          text,
-          font: `12px ${this.theme.fontUi}`,
-          fillColor: Color.fromCssColorString(this.theme.ink),
-          showBackground: true,
-          backgroundColor: Color.fromCssColorString(this.theme.paper).withAlpha(0.9),
-          backgroundPadding: new Cartesian3(6, 3),
-          pixelOffset: new Cartesian3(0, -16),
-          heightReference: HeightReference.CLAMP_TO_GROUND,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-      });
-    this.startEnd = [mk(a, 'スタート'), mk(b, 'ゴール')];
+    this.startEnd = [this.addLabel(a, 'スタート'), this.addLabel(b, 'ゴール')];
+    this.requestRender();
+  }
+
+  setNotes(notes) {
+    for (const e of this.notes || []) this.viewer.entities.remove(e);
+    this.notes = notes.map((n) => this.addLabel(n, n.text, { dot: 5 }));
+    this.requestRender();
   }
 
   flyToRoute(points, duration = 1.6) {

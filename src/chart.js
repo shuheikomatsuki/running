@@ -193,7 +193,7 @@ export class TrackChart {
       ctx.stroke();
     }
     if (this.cursor != null) {
-      ctx.strokeStyle = theme.accent;
+      ctx.strokeStyle = theme.ink;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(X(this.cursor), pad.t);

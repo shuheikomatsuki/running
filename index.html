@@ -8,93 +8,55 @@
       // Cesium が Workers や Assets を読み込む場所
       window.CESIUM_BASE_URL = './cesium/';
     </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
     <div class="app">
-      <aside class="side">
-        <header class="brand">
-          <h1>走行ログ 3D</h1>
-          <label class="btn">
-            FIT を開く
-            <input id="file" type="file" accept=".fit" hidden />
-          </label>
+      <div class="stage">
+        <div id="map" class="map"></div>
+
+        <!-- 地図の凡例のように、左上にこのランの要点だけを置く -->
+        <header class="caption">
+          <p class="when" id="when">走行ログ 3D</p>
+          <h1 id="where">FIT ファイルを読み込んでください</h1>
+          <p class="facts" id="facts"></p>
+          <div class="key" id="key" hidden>
+            <span class="key-label">線の色</span>
+            <span id="metrics" class="metrics"></span>
+            <span class="scale"><span id="legendLo"></span><i class="ramp"></i><span id="legendHi"></span></span>
+          </div>
         </header>
 
-        <section id="activity" class="activity" hidden>
-          <p id="date" class="date"></p>
-          <p id="device" class="device"></p>
-          <dl class="summary" id="summary"></dl>
-        </section>
+        <label class="open">
+          別のファイルを開く
+          <input id="file" type="file" accept=".fit" hidden />
+        </label>
 
-        <section id="colorBy" class="block" hidden>
-          <h2>線の色</h2>
-          <div class="seg" role="radiogroup" id="metricSeg"></div>
-          <div class="legend">
-            <span id="legendLo"></span>
-            <span class="ramp" id="ramp"></span>
-            <span id="legendHi"></span>
-          </div>
-        </section>
-
-        <section id="lapsBlock" class="block" hidden>
-          <h2>ラップ</h2>
-          <table class="laps">
-            <thead>
-              <tr><th>#</th><th>距離</th><th>タイム</th><th>ペース</th><th>心拍</th><th>上昇</th></tr>
-            </thead>
-            <tbody id="laps"></tbody>
-          </table>
-        </section>
-
-        <section class="block sources">
-          <h2>データ</h2>
-          <ul id="sources">
-            <li>地形・背景地図：国土地理院（標高タイル・ベクトルタイル）</li>
-            <li id="bldgSource">建物：PLATEAU（国土交通省）</li>
-          </ul>
-          <p class="note">FIT ファイルはブラウザの中だけで読み込み、外部には送りません。逆ジオコーディングのため、コース上の数点の座標だけを国土地理院に問い合わせます。</p>
-        </section>
-      </aside>
-
-      <main class="main">
-        <div class="map-wrap">
-          <div id="map" class="map"></div>
-          <div id="readout" class="readout" hidden>
-            <div><span class="k">経過</span><span class="v" id="rTime">–</span></div>
-            <div><span class="k">距離</span><span class="v"><span id="rDist">–</span><small>km</small></span></div>
-            <div><span class="k">ペース</span><span class="v"><span id="rPace">–</span><small>/km</small></span></div>
-            <div><span class="k">時速</span><span class="v"><span id="rSpeed">–</span><small>km/h</small></span></div>
-            <div><span class="k">心拍</span><span class="v"><span id="rHr">–</span><small>bpm</small></span></div>
-            <div><span class="k">標高</span><span class="v"><span id="rAlt">–</span><small>m</small></span></div>
-            <div><span class="k">ケイデンス</span><span class="v"><span id="rCad">–</span><small>spm</small></span></div>
-            <div><span class="k">パワー</span><span class="v"><span id="rPow">–</span><small>W</small></span></div>
-          </div>
-          <div id="drop" class="drop">
-            <p>FIT ファイルをここにドロップ</p>
-            <p class="sub">COROS・Garmin などの .fit に対応しています</p>
-          </div>
-          <p id="status" class="status" hidden></p>
+        <div id="drop" class="drop">
+          <p>FIT ファイルをここにドロップ<br />または <label class="link">ファイルを選ぶ<input id="file2" type="file" accept=".fit" hidden /></label></p>
+          <p class="sub">COROS・Garmin などの .fit に対応。ファイルはこのブラウザの中だけで読み込みます。</p>
         </div>
+        <p id="status" class="status" hidden></p>
+      </div>
 
-        <div id="bottom" class="bottom" hidden>
-          <div class="controls">
-            <button id="play" class="btn icon" aria-label="再生">
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path id="playIcon" d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
-            </button>
-            <select id="rate" aria-label="再生速度">
-              <option value="30">×30</option>
-              <option value="60" selected>×60</option>
-              <option value="120">×120</option>
-              <option value="300">×300</option>
-            </select>
-            <label class="check"><input type="checkbox" id="follow" /> 追いかける</label>
-            <button id="overview" class="btn quiet">全体を表示</button>
-            <span class="clock"><span id="clockNow">0:00</span> / <span id="clockEnd">0:00</span></span>
-          </div>
-          <canvas id="chart" class="chart"></canvas>
+      <section id="panel" class="panel" hidden>
+        <div class="bar">
+          <button id="play" class="text-btn" type="button">再生</button>
+          <button id="rate" class="text-btn quiet" type="button" title="再生速度">60倍</button>
+          <button id="follow" class="text-btn quiet" type="button" aria-pressed="false">追いかける</button>
+          <button id="overview" class="text-btn quiet" type="button">全体</button>
+          <p class="now" id="now"></p>
         </div>
-      </main>
+        <canvas id="chart" class="chart"></canvas>
+        <div class="laps-row">
+          <span class="laps-label">ラップ</span>
+          <div id="laps" class="laps"></div>
+        </div>
+        <p class="credit" id="credit">地図・地形 国土地理院　建物 PLATEAU（国土交通省）</p>
+      </section>
     </div>
     <script type="module" src="./src/main.js"></script>
   </body>

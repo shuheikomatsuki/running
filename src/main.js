@@ -59,7 +59,7 @@ function rampColor(k) {
 }
 
 /* ---------- 状態 ---------- */
-const state = { run: null, t: 0, playing: false, rate: 60, metric: 'hr', currentLap: -1 };
+const state = { run: null, t: 0, touched: false, playing: false, rate: 60, metric: 'hr', currentLap: -1 };
 
 const scene = new RunScene($('map'), theme);
 if (import.meta.env.DEV) {
@@ -76,7 +76,7 @@ const chart = new TrackChart($('chart'), {
 const geoidReady = loadGeoid();
 
 /* ---------- 読み込み ---------- */
-async function openFit(buffer, name = '') {
+async function openFit(buffer) {
   let run;
   try {
     run = parseFit(buffer);
@@ -87,99 +87,136 @@ async function openFit(buffer, name = '') {
   await geoidReady;
   state.run = run;
   state.t = 0;
+  state.touched = false;
   state.playing = false;
   state.currentLap = -1;
-  document.title = `${fmtDate(run.summary.startTime)} ・ 走行ログ 3D`;
+  setPlaying(false);
 
   $('drop').hidden = true;
-  $('activity').hidden = false;
-  $('colorBy').hidden = false;
-  $('lapsBlock').hidden = !run.laps.length;
-  $('bottom').hidden = false;
-  $('readout').hidden = false;
+  $('key').hidden = false;
+  $('panel').hidden = false;
 
-  renderSummary(run, name);
+  renderCaption(run);
   renderMetricButtons(run);
   renderLaps(run);
   chart.setData(run.points, theme);
   applyMetric();
   scene.setStartEnd(run.points[0], run.points.at(-1));
+  // 狭い画面ではコース全体が小さく、注記どうしが重なるので出さない
+  scene.setNotes(window.innerWidth >= 760 ? findMoments(run) : []);
   scene.flyToRoute(run.points);
-  $('clockEnd').textContent = fmtDuration(run.points.at(-1).t);
   update();
 
-  loadBuildings(run);
+  loadAreas(run);
 }
 
-async function loadBuildings(run) {
-  const src = $('bldgSource');
-  src.className = '';
-  src.textContent = '建物：通過した市区町村を確認中…';
-  showStatus('建物データを探しています');
+async function loadAreas(run) {
+  showStatus('建物データを探しています…');
   try {
-    const areas = await findAreas(run.points);
-    const loaded = await scene.loadBuildings(areas);
-    const missing = areas.filter((a) => !a.plateau);
-    const names = loaded.map((a) => `${a.plateau.name}（LOD${a.plateau.lod}・${a.plateau.year}）`);
-    src.textContent = names.length ? `建物：PLATEAU ${names.join('、')}` : '建物：PLATEAU の対象地域ではありません';
-    if (missing.length) {
-      const li = document.createElement('li');
-      li.className = 'warn';
-      li.textContent = `PLATEAU の対象外の地域を ${missing.length} 箇所通っています（建物は表示されません）`;
-      src.after(li);
+    const { areas, places } = await findAreas(run.points);
+    if (state.run !== run) return;
+    const route = describeRoute(places, run);
+    if (route) {
+      $('where').textContent = route;
+      document.title = `${route}・走行ログ 3D`;
     }
-    hideStatus();
+    const loaded = await scene.loadBuildings(areas);
+    const names = loaded.map((a) => a.plateau.name).join('・');
+    const missing = areas.filter((a) => !a.plateau).length;
+    let credit = '地図・地形 国土地理院';
+    if (names) credit += `　建物 PLATEAU（国土交通省）${names}`;
+    if (missing) credit += `　※ PLATEAU の対象外の地域では建物を表示していません`;
+    $('credit').textContent = credit;
   } catch (e) {
     console.error(e);
-    src.className = 'warn';
-    src.textContent = '建物：データを取得できませんでした';
-    hideStatus();
   }
+  hideStatus();
 }
 
-function renderSummary(run, name) {
+/** スタート・折り返し（スタートから一番遠い点）・ゴールの町名で、どこを走ったかを書く */
+function describeRoute(places, run) {
+  if (!places.length) return null;
+  const near = (d) => places.reduce((a, b) => (Math.abs(b.dist - d) < Math.abs(a.dist - d) ? b : a)).name;
+  const p0 = run.points[0];
+  let far = p0;
+  let best = 0;
+  for (const p of run.points) {
+    const d = (p.lat - p0.lat) ** 2 + ((p.lon - p0.lon) * Math.cos((p0.lat * Math.PI) / 180)) ** 2;
+    if (d > best) { best = d; far = p; }
+  }
+  const names = [near(0), near(far.dist), near(run.points.at(-1).dist)];
+  const uniq = names.filter((n, i) => n !== names[i - 1]);
+  return uniq.join(' → ');
+}
+
+function timeOfDay(d) {
+  const h = d.getHours();
+  if (h < 5) return '深夜';
+  if (h < 10) return '朝';
+  if (h < 16) return '昼';
+  if (h < 19) return '夕方';
+  return '夜';
+}
+
+function renderCaption(run) {
   const s = run.summary;
-  $('date').textContent = fmtDate(s.startTime);
-  $('device').textContent = [s.device, name].filter(Boolean).join(' ・ ');
-  const items = [
-    ['距離', fmtKm(s.distance), 'km'],
-    ['タイム', fmtDuration(s.timerTime), ''],
-    ['平均ペース', fmtPace(s.avgSpeed ? 1000 / s.avgSpeed : null), '/km'],
-    ['平均心拍', fmtNum(s.avgHr), 'bpm'],
-    ['上昇', fmtNum(s.ascent), 'm'],
-    ['平均ピッチ', fmtNum(s.avgCadence), 'spm'],
-    ['最大心拍', fmtNum(s.maxHr), 'bpm'],
-    ['消費', fmtNum(s.calories), 'kcal'],
+  const d = s.startTime;
+  const w = '日月火水木金土'[d.getDay()];
+  $('when').textContent = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${w}）${timeOfDay(d)}のラン`;
+  $('where').textContent = `${fmtKm(s.distance)} km のラン`;
+  document.title = `${fmtDate(d)}・走行ログ 3D`;
+  const parts = [
+    `<b>${fmtKm(s.distance)}</b> km`,
+    `<b>${fmtDuration(s.timerTime)}</b>`,
+    `平均 ${fmtPace(s.avgSpeed ? 1000 / s.avgSpeed : null)}/km`,
   ];
-  $('summary').innerHTML = items
-    .map(([k, val, u]) => `<div><dt>${k}</dt><dd>${val}${u ? `<small>${u}</small>` : ''}</dd></div>`)
-    .join('');
+  if (s.avgHr) parts.push(`心拍 ${fmtNum(s.avgHr)}`);
+  if (s.ascent) parts.push(`上昇 ${fmtNum(s.ascent)} m`);
+  $('facts').innerHTML = parts.map((x) => `<span>${x}</span>`).join('');
+}
+
+/** 地図に書き込む「このランの出来事」：最高心拍の地点と、いちばん速かった 1km */
+function findMoments(run) {
+  const notes = [];
+  let top = null;
+  for (const p of run.points) if (p.hr && (!top || p.hr > top.hr)) top = p;
+  if (top) notes.push({ lat: top.lat, lon: top.lon, text: `心拍 ${top.hr}` });
+  const fast = fastestLap(run);
+  if (fast) {
+    const mid = sampleAt(run.points, fast.startT + fast.time / 2);
+    notes.push({ lat: mid.lat, lon: mid.lon, text: `最速ラップ ${fmtPace(1000 / fast.avgSpeed)}` });
+  }
+  return notes;
+}
+
+function fastestLap(run) {
+  const full = run.laps.filter((l) => l.distance >= 900 && l.avgSpeed);
+  return full.length ? full.reduce((a, b) => (b.avgSpeed > a.avgSpeed ? b : a)) : null;
 }
 
 function renderMetricButtons(run) {
-  const seg = $('metricSeg');
-  seg.innerHTML = '';
+  const box = $('metrics');
+  box.innerHTML = '';
   for (const [key, m] of Object.entries(METRICS)) {
     if (!domain(run.points, m)) continue;
     const b = document.createElement('button');
     b.type = 'button';
-    b.role = 'radio';
     b.textContent = m.label;
     b.dataset.key = key;
     b.addEventListener('click', () => {
       state.metric = key;
       applyMetric();
     });
-    seg.append(b);
+    box.append(b);
   }
-  if (!seg.querySelector(`[data-key="${state.metric}"]`)) state.metric = seg.firstChild?.dataset.key;
+  if (!box.querySelector(`[data-key="${state.metric}"]`)) state.metric = box.firstChild?.dataset.key;
 }
 
 function applyMetric() {
   const run = state.run;
   const m = METRICS[state.metric];
   const [lo, hi] = domain(run.points, m);
-  for (const b of $('metricSeg').children) b.setAttribute('aria-checked', String(b.dataset.key === state.metric));
+  for (const b of $('metrics').children) b.setAttribute('aria-pressed', String(b.dataset.key === state.metric));
   const k = (x) => (x == null ? null : (x - lo) / (hi - lo || 1));
   scene.setRoute(run.points, (p) => {
     const kk = k(m.get(p));
@@ -191,26 +228,38 @@ function applyMetric() {
   $('legendHi').textContent = `${m.fmt(m.invert ? lo : hi)} ${m.unit}`;
 }
 
+/** ラップは表ではなく棒で見せる。幅が距離、高さが速さ。数字は最速ラップにだけ添える */
 function renderLaps(run) {
-  $('laps').innerHTML = run.laps
-    .map(
-      (l, i) => `<tr data-i="${i}">
-        <td>${l.n}</td>
-        <td>${fmtKm(l.distance)}</td>
-        <td>${fmtDuration(l.time)}</td>
-        <td>${fmtPace(l.avgSpeed ? 1000 / l.avgSpeed : null)}</td>
-        <td>${fmtNum(l.avgHr)}</td>
-        <td>${fmtNum(l.ascent)}</td>
-      </tr>`,
-    )
-    .join('');
-  for (const tr of $('laps').children) {
-    tr.addEventListener('click', () => seek(run.laps[Number(tr.dataset.i)].startT + 0.01));
-  }
+  const box = $('laps');
+  box.innerHTML = '';
+  $('laps').parentElement.hidden = !run.laps.length;
+  if (!run.laps.length) return;
+  const speeds = run.laps.map((l) => l.avgSpeed || 0);
+  const lo = Math.min(...speeds) * 0.92;
+  const hi = Math.max(...speeds);
+  const fast = fastestLap(run);
+  run.laps.forEach((l, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.flexGrow = String(l.distance || 1);
+    b.style.height = `${18 + 82 * (((l.avgSpeed || lo) - lo) / (hi - lo || 1))}%`;
+    const pace = fmtPace(l.avgSpeed ? 1000 / l.avgSpeed : null);
+    b.title = `${l.n}　${fmtKm(l.distance)} km　${pace}/km　心拍 ${fmtNum(l.avgHr)}`;
+    b.setAttribute('aria-label', b.title);
+    if (l === fast) b.innerHTML = `<span class="tag">${pace}</span>`;
+    b.dataset.i = i;
+    b.addEventListener('click', () => {
+      state.touched = true;
+      seek(l.startT + 0.01);
+    });
+    box.append(b);
+  });
 }
 
 /* ---------- 再生 ---------- */
 function seek(t) {
+  state.touched = true;
+  state.currentLap = -2;
   state.t = Math.max(0, Math.min(t, state.run.points.at(-1).t));
   update();
 }
@@ -220,29 +269,34 @@ function update() {
   if (!run) return;
   const p = sampleAt(run.points, state.t);
   scene.setPosition(p);
-  chart.setCursor(p.dist);
-  $('rTime').textContent = fmtDuration(p.t);
-  $('clockNow').textContent = fmtDuration(p.t);
-  $('rDist').textContent = fmtKm(p.dist);
-  $('rPace').textContent = fmtPace(p.pace);
-  $('rSpeed').textContent = p.speedSmooth ? (p.speedSmooth * 3.6).toFixed(1) : '–';
-  $('rHr').textContent = fmtNum(p.hr);
-  $('rAlt').textContent = fmtNum(p.alt);
-  $('rCad').textContent = fmtNum(p.cadence);
-  $('rPow').textContent = fmtNum(p.power);
+  // 一度も動かしていないうちは、グラフに現在位置の線を出さない（左端に線が貼りついて見えるため）
+  chart.setCursor(state.touched ? p.dist : null);
+  const unit = (v, u) => `<b>${v}</b><span>${u}</span>`;
+  const items = [
+    `<b>${fmtDuration(p.t)}</b>`,
+    unit(fmtKm(p.dist), 'km'),
+    unit(fmtPace(p.pace), '/km'),
+  ];
+  if (p.hr) items.push(unit(fmtNum(p.hr), 'bpm'));
+  if (p.alt != null) items.push(unit(fmtNum(p.alt), 'm'));
+  $('now').innerHTML = items.join('　');
 
   let lap = -1;
   run.laps.forEach((l, i) => { if (p.t >= l.startT) lap = i; });
   if (lap !== state.currentLap) {
     state.currentLap = lap;
-    for (const tr of $('laps').children) tr.classList.toggle('current', Number(tr.dataset.i) === lap);
+    for (const b of $('laps').children) b.classList.toggle('current', state.touched && Number(b.dataset.i) === lap);
   }
 }
 
 function setPlaying(on) {
   state.playing = on;
-  $('playIcon').setAttribute('d', on ? 'M4 2.5h3v11H4zM9 2.5h3v11H9z' : 'M4 2.5v11l9-5.5z');
-  $('play').setAttribute('aria-label', on ? '一時停止' : '再生');
+  $('play').textContent = on ? '停止' : '再生';
+  if (!state.run) return;
+  if (on) {
+    state.touched = true;
+    state.currentLap = -2; // ラップの表示を更新させる
+  }
   if (on && state.t >= state.run.points.at(-1).t) state.t = 0;
   if (on) requestAnimationFrame(tick);
 }
@@ -265,30 +319,38 @@ function tick(now) {
 }
 
 /* ---------- 操作 ---------- */
+const RATES = [30, 60, 120, 300];
 $('play').addEventListener('click', () => state.run && setPlaying(!state.playing));
-$('rate').addEventListener('change', (e) => { state.rate = Number(e.target.value); });
-$('follow').addEventListener('change', (e) => {
-  scene.setFollow(e.target.checked);
+$('rate').addEventListener('click', () => {
+  state.rate = RATES[(RATES.indexOf(state.rate) + 1) % RATES.length];
+  $('rate').textContent = `${state.rate}倍`;
+});
+$('follow').addEventListener('click', () => {
+  const on = $('follow').getAttribute('aria-pressed') !== 'true';
+  $('follow').setAttribute('aria-pressed', String(on));
+  scene.setFollow(on);
   update();
 });
 $('overview').addEventListener('click', () => {
-  $('follow').checked = false;
+  $('follow').setAttribute('aria-pressed', 'false');
   scene.setFollow(false);
   state.run && scene.flyToRoute(state.run.points, 1.0);
 });
 
 document.addEventListener('keydown', (e) => {
-  if (!state.run || e.target.closest('input, select')) return;
+  if (!state.run || e.target.closest('input, select, button')) return;
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); }
   if (e.code === 'ArrowRight') seek(state.t + 30);
   if (e.code === 'ArrowLeft') seek(state.t - 30);
 });
 
-$('file').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
-  if (f) openFit(await f.arrayBuffer(), f.name);
-  e.target.value = '';
-});
+for (const id of ['file', 'file2']) {
+  $(id).addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (f) openFit(await f.arrayBuffer());
+    e.target.value = '';
+  });
+}
 
 const drop = $('drop');
 window.addEventListener('dragover', (e) => {
@@ -305,7 +367,7 @@ window.addEventListener('drop', async (e) => {
   e.preventDefault();
   drop.classList.remove('over');
   const f = e.dataTransfer.files[0];
-  if (f) openFit(await f.arrayBuffer(), f.name);
+  if (f) openFit(await f.arrayBuffer());
   else if (state.run) drop.hidden = true;
 });
 
@@ -322,6 +384,6 @@ const qs = new URLSearchParams(location.search).get('fit');
 if (qs) {
   fetch(qs)
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-    .then((b) => openFit(b, qs.split('/').pop()))
+    .then((b) => openFit(b))
     .catch((e) => showStatus(`サンプルを開けませんでした：${e.message}`));
 }

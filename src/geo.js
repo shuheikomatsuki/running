@@ -145,7 +145,7 @@ export function createGsiTerrain() {
 }
 
 /* ---------- 走ったエリアの市区町村と PLATEAU データ ----------
- * コース上の点を一定間隔で地理院の逆ジオコーダに問い合わせ、通った市区町村を集める。 */
+ * コース上の点を一定間隔で地理院の逆ジオコーダに問い合わせ、通った市区町村と町名を集める。 */
 
 export async function findAreas(points, everyMeters = 700) {
   const samples = [];
@@ -159,6 +159,7 @@ export async function findAreas(points, everyMeters = 700) {
   samples.push(points.at(-1));
 
   const codes = new Map();
+  const places = [];
   const queue = [...samples];
   const worker = async () => {
     while (queue.length) {
@@ -167,6 +168,11 @@ export async function findAreas(points, everyMeters = 700) {
         const url = `https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${p.lat.toFixed(6)}&lon=${p.lon.toFixed(6)}`;
         const j = await (await fetch(url)).json();
         const cd = j?.results?.muniCd;
+        const town = j?.results?.lv01Nm;
+        if (town && town !== '－') {
+          // 「用賀二丁目」→「用賀」のように丁目を落とす
+          places.push({ dist: p.dist, name: town.replace(/[一二三四五六七八九十]+丁目$/, '') });
+        }
         if (cd) {
           const code = cd.padStart(5, '0');
           codes.set(code, (codes.get(code) || 0) + 1);
@@ -179,7 +185,9 @@ export async function findAreas(points, everyMeters = 700) {
   await Promise.all([worker(), worker(), worker(), worker()]);
 
   const index = await (await fetch('./data/plateau-bldg.json')).json();
-  return [...codes.entries()]
+  const areas = [...codes.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([code]) => ({ code, plateau: index[code] || null }));
+  places.sort((a, b) => a.dist - b.dist);
+  return { areas, places };
 }
