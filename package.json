@@ -19,7 +19,9 @@
   "homepage": "https://github.com/shuheikomatsuki/running#readme",
   "dependencies": {
     "@garmin/fitsdk": "^21.222.0",
-    "cesium": "1.147.0"
+    "@mapbox/vector-tile": "^2.0.5",
+    "cesium": "1.147.0",
+    "pbf": "^4.0.2"
   },
   "devDependencies": {
     "vite": "8.3.8"

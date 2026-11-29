@@ -1,8 +1,6 @@
 import {
   Viewer,
   ImageryLayer,
-  UrlTemplateImageryProvider,
-  Credit,
   Cartesian3,
   Color,
   Math as CMath,
@@ -20,7 +18,6 @@ import {
   CustomShader,
   LightingModel,
   UniformType,
-  Cartesian3 as C3,
   DirectionalLight,
   ShadowMode,
   Ellipsoid,
@@ -29,21 +26,13 @@ import {
 } from 'cesium';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import { createGsiTerrain } from './geo.js';
+import { GsiVectorBasemap } from './basemap.js';
 
 export class RunScene {
   constructor(container, theme) {
     this.theme = theme;
-    // 背景は地理院の淡色地図。道や川の形が読み取れて、色数が少ない
-    const imagery = new UrlTemplateImageryProvider({
-      url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
-      maximumLevel: 18,
-      credit: new Credit('背景: 国土地理院 淡色地図'),
-    });
-    const base = new ImageryLayer(imagery);
-    // 淡色地図をさらに彩度を落として紙のような下地にする
-    base.saturation = 0.35;
-    base.brightness = 1.04;
-    base.contrast = 0.92;
+    // 背景は地理院のベクトルタイルから道路・川・鉄道などだけを描いたもの（地図記号・文字なし）
+    const base = new ImageryLayer(new GsiVectorBasemap(theme));
 
     this.viewer = new Viewer(container, {
       baseLayer: base,
@@ -198,7 +187,7 @@ export class RunScene {
     const c = Color.fromCssColorString(this.theme.building);
     const shader = new CustomShader({
       lightingModel: LightingModel.UNLIT,
-      uniforms: { u_base: { type: UniformType.VEC3, value: new C3(c.red, c.green, c.blue) } },
+      uniforms: { u_base: { type: UniformType.VEC3, value: new Cartesian3(c.red, c.green, c.blue) } },
       fragmentShaderText: `
         void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
           vec3 n = normalize(fsInput.attributes.normalEC);

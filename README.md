@@ -3,7 +3,7 @@
 スマートウォッチの FIT ファイルを読み込み、走ったコースを 3D の街並みの上で振り返るビューアです。
 
 - 地形：国土地理院 標高タイル（dem_png）
-- 背景地図：国土地理院 淡色地図
+- 背景地図：国土地理院 ベクトルタイル（道路・川・鉄道などだけを描画。地図記号と文字は出さない）
 - 建物：国土交通省 PLATEAU（3D 都市モデル、LOD1）
 - 3D 表示：CesiumJS
 - FIT の読み込み：Garmin FIT SDK（COROS・Garmin などの .fit に対応）
@@ -29,6 +29,12 @@ http://localhost:5173/?fit=/local/sample.fit
 ```
 
 操作：スペースで再生 / 一時停止、← → で 30 秒戻る / 進む。ラップ表の行をクリックするとそのラップの開始地点へ移動します。
+
+## GitHub Pages で公開する
+
+`.github/workflows/pages.yml` が、デフォルトブランチへの push のたびにビルドして公開します。最初に一度だけ、リポジトリの Settings → Pages → Build and deployment の Source を「GitHub Actions」にしてください。公開先は `https://<ユーザー名>.github.io/running/` です。
+
+公開されるのはビューアだけです。FIT ファイルは見る人のブラウザで読み込まれ、サーバーには残りません。
 
 ## しくみ
 

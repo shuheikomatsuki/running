@@ -8,6 +8,13 @@
   --accent: #a9462b;
   --fill: rgba(133, 129, 120, 0.14);
   --building: #ebe6dd;
+  /* 背景地図 */
+  --map-land: #ece8e0;
+  --map-water: #cdd6d8;
+  --map-road: #fbfaf7;
+  --map-road-edge: #cbc4b7;
+  --map-rail: #a39d93;
+  --map-building: #e4dfd6;
   /* コースの色：薄い砂色から焦げ茶へ。値が「きつい」ほど濃い */
   --ramp-0: #ecdcb9;
   --ramp-1: #ddb07c;
