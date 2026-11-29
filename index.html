@@ -19,7 +19,7 @@
         <div id="map" class="map"></div>
 
         <!-- 地図の凡例のように、左上にこのランの要点だけを置く -->
-        <header class="caption">
+        <header class="caption" id="caption">
           <p class="when" id="when">走行ログ 3D</p>
           <h1 id="where">FIT ファイルを読み込んでください</h1>
           <p class="facts" id="facts"></p>
@@ -30,10 +30,13 @@
           </div>
         </header>
 
-        <label class="open">
-          別のファイルを開く
-          <input id="file" type="file" accept=".fit" hidden />
-        </label>
+        <div class="corner">
+          <button id="toggleCaption" class="text-btn quiet" type="button" hidden>見出しを隠す</button>
+          <label class="open">
+            別のファイルを開く
+            <input id="file" type="file" accept=".fit" hidden />
+          </label>
+        </div>
 
         <div id="drop" class="drop">
           <p>FIT ファイルをここにドロップ<br />または <label class="link">ファイルを選ぶ<input id="file2" type="file" accept=".fit" hidden /></label></p>
@@ -48,6 +51,7 @@
           <button id="rate" class="text-btn quiet" type="button" title="再生速度">60倍</button>
           <button id="follow" class="text-btn quiet" type="button" aria-pressed="false">追いかける</button>
           <button id="overview" class="text-btn quiet" type="button">全体</button>
+          <button id="toggleChart" class="text-btn quiet" type="button">グラフを隠す</button>
           <p class="now" id="now"></p>
         </div>
         <canvas id="chart" class="chart"></canvas>

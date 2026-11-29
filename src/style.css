@@ -113,17 +113,27 @@ h1 {
   background: linear-gradient(90deg, var(--ramp-0), var(--ramp-1), var(--ramp-2), var(--ramp-3), var(--ramp-4));
 }
 
-.open {
+.corner {
   position: absolute;
   top: 20px;
   right: 20px;
-  font-size: 12px;
+  display: flex;
+  gap: 4px;
+}
+.corner > * { background: var(--paper); padding: 2px 6px; font-size: 12px; }
+.corner .text-btn { font-size: 12px; }
+.open {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
-  background: var(--paper);
-  padding: 2px 6px;
 }
+.caption[hidden] { display: none; }
+
+/* グラフを隠したときは、再生の操作と現在の値の 1 行と、出典だけ残す
+   （国土地理院・PLATEAU のデータは出典の表示が利用条件） */
+.panel.compact .chart,
+.panel.compact .laps-row { display: none; }
+.panel.compact .credit { margin-top: 2px; }
 
 .drop {
   position: absolute;
@@ -237,7 +247,7 @@ h1 {
   .caption { top: 12px; left: 12px; right: 12px; max-width: none; padding: 10px 12px; }
   h1 { font-size: 16px; }
   .facts b { font-size: 15px; }
-  .open { top: auto; bottom: 12px; right: 12px; }
+  .corner { top: auto; bottom: 12px; right: 12px; }
   .panel { padding: 8px 16px 10px; }
   .bar { flex-wrap: wrap; gap: 6px 16px; }
   .now { width: 100%; margin: 2px 0 0; white-space: normal; }

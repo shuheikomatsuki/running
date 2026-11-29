@@ -95,6 +95,7 @@ async function openFit(buffer) {
   $('drop').hidden = true;
   $('key').hidden = false;
   $('panel').hidden = false;
+  applyUi();
 
   renderCaption(run);
   renderMetricButtons(run);
@@ -318,6 +319,40 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
+/* ---------- 見出しとグラフの表示・非表示 ---------- */
+const UI_KEY = 'run3d.ui';
+const ui = { caption: true, chart: true };
+try {
+  Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || '{}'));
+} catch {
+  /* 保存できない環境でも表示は既定のまま */
+}
+
+function applyUi() {
+  // ファイルを開く前は案内として見出しを必ず出す
+  $('caption').hidden = !!state.run && !ui.caption;
+  $('toggleCaption').hidden = !state.run;
+  $('toggleCaption').textContent = ui.caption ? '見出しを隠す' : '見出しを表示';
+  $('panel').classList.toggle('compact', !ui.chart);
+  $('toggleChart').textContent = ui.chart ? 'グラフを隠す' : 'グラフを表示';
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(ui));
+  } catch {
+    /* 同上 */
+  }
+  // 地図の高さが変わるので描き直す
+  requestAnimationFrame(() => scene.requestRender());
+}
+
+$('toggleCaption').addEventListener('click', () => {
+  ui.caption = !ui.caption;
+  applyUi();
+});
+$('toggleChart').addEventListener('click', () => {
+  ui.chart = !ui.chart;
+  applyUi();
+});
+
 /* ---------- 操作 ---------- */
 const RATES = [30, 60, 120, 300];
 $('play').addEventListener('click', () => state.run && setPlaying(!state.playing));
@@ -342,6 +377,13 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!state.playing); }
   if (e.code === 'ArrowRight') seek(state.t + 30);
   if (e.code === 'ArrowLeft') seek(state.t - 30);
+  // H で見出しとグラフをまとめて隠す / 戻す
+  if (e.code === 'KeyH') {
+    const show = !(ui.caption || ui.chart);
+    ui.caption = show;
+    ui.chart = show;
+    applyUi();
+  }
 });
 
 for (const id of ['file', 'file2']) {
