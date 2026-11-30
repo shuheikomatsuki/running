@@ -196,21 +196,6 @@ export class RunScene {
   async loadBuildings(areas) {
     for (const t of this.tilesets) this.viewer.scene.primitives.remove(t);
     this.tilesets = [];
-    // PLATEAU の建物はもともと灰色の材質を持っているので、色を直接置き換え、
-    // 光の向きとの角度で明暗だけつける（屋根が明るく、影側の壁が少し沈む）
-    const c = Color.fromCssColorString(this.theme.building);
-    const shader = new CustomShader({
-      lightingModel: LightingModel.UNLIT,
-      uniforms: { u_base: { type: UniformType.VEC3, value: new Cartesian3(c.red, c.green, c.blue) } },
-      fragmentShaderText: `
-        void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-          vec3 n = normalize(fsInput.attributes.normalEC);
-          vec3 up = normalize(mat3(czm_view) * normalize(fsInput.attributes.positionWC));
-          float roof = clamp(dot(n, up), 0.0, 1.0);
-          float side = clamp(dot(n, normalize(czm_lightDirectionEC)) * 0.5 + 0.5, 0.0, 1.0);
-          material.diffuse = u_base * mix(0.6 + 0.3 * side, 1.0, roof);
-        }`,
-    });
     const loaded = [];
     for (const a of areas) {
       if (!a.plateau) continue;
@@ -219,7 +204,7 @@ export class RunScene {
           maximumScreenSpaceError: 12,
           shadows: ShadowMode.DISABLED,
         });
-        ts.customShader = shader;
+        ts.customShader = this.buildingShader(a.plateau.lod === 2);
         this.viewer.scene.primitives.add(ts);
         this.tilesets.push(ts);
         loaded.push(a);
@@ -229,6 +214,39 @@ export class RunScene {
     }
     this.requestRender();
     return loaded;
+  }
+
+  /**
+   * 建物の色。光の向きとの角度で明暗をつける（屋根が明るく、影側の壁が少し沈む）。
+   *
+   * LOD2 のデータは、主要な建物だけが外壁の写真を持ち、残りは白い材質の LOD1 の箱。
+   * 写真はそのままだと暗く黒っぽく見えるので、暗部を持ち上げて地図の色に少し寄せる。
+   * 白い箱（と LOD1 だけのデータ）は、写真を使わず決まった色で塗る。
+   */
+  buildingShader(hasPhotos) {
+    const c = Color.fromCssColorString(this.theme.building);
+    return new CustomShader({
+      lightingModel: LightingModel.UNLIT,
+      uniforms: {
+        u_base: { type: UniformType.VEC3, value: new Cartesian3(c.red, c.green, c.blue) },
+        u_photo: { type: UniformType.FLOAT, value: hasPhotos ? 1 : 0 },
+      },
+      fragmentShaderText: `
+        void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+          vec3 n = normalize(fsInput.attributes.normalEC);
+          vec3 up = normalize(mat3(czm_view) * normalize(fsInput.attributes.positionWC));
+          float roof = clamp(dot(n, up), 0.0, 1.0);
+          float side = clamp(dot(n, normalize(czm_lightDirectionEC)) * 0.5 + 0.5, 0.0, 1.0);
+          float shade = mix(0.6 + 0.3 * side, 1.0, roof);
+
+          vec3 tex = material.diffuse;
+          float lum = dot(tex, vec3(0.299, 0.587, 0.114));
+          vec3 photo = mix(pow(tex, vec3(0.55)), u_base, 0.2) * 1.05;
+          // 白い材質（写真のない箱）は 1、写真は 0
+          float plain = max(1.0 - u_photo, smoothstep(0.93, 0.99, lum));
+          material.diffuse = mix(photo, u_base, plain) * shade;
+        }`,
+    });
   }
 
   setPosition(p) {

@@ -4,7 +4,7 @@
 
 - 地形：国土地理院 標高タイル（dem_png）
 - 背景地図：国土地理院 ベクトルタイル（道路・川・鉄道などだけを描画。地図記号と文字は出さない）
-- 建物：国土交通省 PLATEAU（3D 都市モデル、LOD1）
+- 建物：国土交通省 PLATEAU（3D 都市モデル。主要な建物は屋根の形と外壁の写真まである LOD2、それ以外は高さ付きの箱の LOD1）
 - 3D 表示：CesiumJS
 - FIT の読み込み：Garmin FIT SDK（COROS・Garmin などの .fit に対応）
 
@@ -40,7 +40,7 @@ http://localhost:5173/?fit=/local/sample.fit
 
 1. FIT から位置・距離・心拍・速度・標高・ケイデンス・パワーを取り出す（`src/fit.js`）
 2. コース上の点を 700m おきに国土地理院の逆ジオコーダに問い合わせ、通った市区町村を調べる（`src/geo.js`）
-3. 市区町村コードから PLATEAU の建物データ（3D Tiles）の URL を引き、読み込む（`public/data/plateau-bldg.json`）
+3. 市区町村コードから PLATEAU の建物データ（3D Tiles）の URL を引き、読み込む（`public/data/plateau-bldg.json`）。LOD2 のデータには LOD2 のない建物も LOD1 の箱として入っているので、LOD2 があればそれだけを読む。外壁の写真はそのままだと暗いので、明るくして地図の色に少し寄せる
 4. 地理院の標高タイルから地形を作る。PLATEAU は楕円体高、地理院は標高が基準なので、ジオイド高を足して高さを揃える（`public/data/geoid-jp.json`）
 
 FIT ファイル自体はブラウザの中だけで処理し、外部には送りません。外部に送るのは、逆ジオコーディング用にコース上の数点の座標だけです。
