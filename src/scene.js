@@ -20,7 +20,8 @@ import {
   CustomShader,
   LightingModel,
   UniformType,
-  DirectionalLight,
+  SunLight,
+  JulianDate,
   ShadowMode,
   Ellipsoid,
   defined,
@@ -51,7 +52,7 @@ export class RunScene {
       selectionIndicator: false,
       requestRenderMode: true,
       maximumRenderTimeChange: Infinity,
-      shadows: false,
+      shadows: true,
       msaaSamples: 4,
     });
     const { scene } = this.viewer;
@@ -68,8 +69,19 @@ export class RunScene {
     scene.fog.enabled = true;
     scene.fog.density = 0.0004;
     scene.screenSpaceCameraController.minimumZoomDistance = 60;
-    // 建物に陰影がつくよう、南西上方からの固定光にする
-    scene.light = new DirectionalLight({ direction: new Cartesian3(0.55, 0.45, -0.7) });
+    // 光は実際の太陽。走った日時に合わせて setTime で動かし、建物の影を地面と建物に落とす
+    this.viewer.clock.shouldAnimate = false;
+    scene.light = new SunLight();
+    const sm = scene.shadowMap;
+    sm.softShadows = true;
+    // 影の解像度。スマホなどでは軽くする
+    sm.size = matchMedia('(pointer: coarse)').matches ? 2048 : 4096;
+    sm.darkness = 0.7; // 1 に近いほど影が薄い。地図の白地を沈ませすぎない程度にする
+    sm.maximumDistance = 3000;
+    // 既定の値では建物の面に細い縞（自分自身の影）が出るので、面から少し離して判定する。
+    // 非公開の設定なので、Cesium の版を上げたときは見た目を確かめること
+    Object.assign(sm._primitiveBias, { normalOffsetScale: 3.0, depthBias: 0.0006, polygonOffsetFactor: 1.5, polygonOffsetUnits: 8 });
+    scene.globe.shadows = ShadowMode.RECEIVE_ONLY;
 
     this.routePrimitive = null;
     this.tilesets = [];
@@ -202,7 +214,7 @@ export class RunScene {
       try {
         const ts = await Cesium3DTileset.fromUrl(a.plateau.url, {
           maximumScreenSpaceError: 12,
-          shadows: ShadowMode.DISABLED,
+          shadows: ShadowMode.ENABLED,
         });
         ts.customShader = this.buildingShader(a.plateau.lod === 2);
         this.viewer.scene.primitives.add(ts);
@@ -247,6 +259,14 @@ export class RunScene {
           material.diffuse = mix(photo, u_base, plain) * shade;
         }`,
     });
+  }
+
+  /** 太陽の位置をこの時刻に合わせる */
+  setTime(date) {
+    const t = JulianDate.fromDate(date);
+    if (JulianDate.equals(t, this.viewer.clock.currentTime)) return;
+    this.viewer.clock.currentTime = t;
+    this.requestRender();
   }
 
   setPosition(p) {

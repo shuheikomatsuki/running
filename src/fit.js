@@ -73,7 +73,8 @@ export function parseFit(arrayBuffer) {
     startT: (l.startTime.getTime() - start) / 1000,
   }));
 
-  return { points, summary, laps };
+  // points[].t は最初の記録からの秒数。時刻に戻すときは t0 を足す
+  return { points, summary, laps, t0: new Date(start) };
 }
 
 function fillDistance(points) {

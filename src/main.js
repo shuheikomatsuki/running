@@ -270,6 +270,8 @@ function update() {
   if (!run) return;
   const p = sampleAt(run.points, state.t);
   scene.setPosition(p);
+  // 影は、その時刻の太陽の位置で落とす
+  scene.setTime(new Date(run.t0.getTime() + p.t * 1000));
   // 一度も動かしていないうちは、グラフに現在位置の線を出さない（左端に線が貼りついて見えるため）
   chart.setCursor(state.touched ? p.dist : null);
   const unit = (v, u) => `<b>${v}</b><span>${u}</span>`;
